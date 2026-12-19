@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Glimmer 1.5: local model fit</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{--bg:#0f0e0c;--card:#191713;--line:#34302a;--text:#f2ede2;--muted:#aca493;--gold:#d9a94a;--gold-soft:#f0cc7a;color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:32px 16px 48px}
+  h1{margin:0 0 4px;font-size:1.8rem;line-height:1.2}
+  h1 span{color:var(--gold-soft)}
+  h2{margin:0 0 4px;font-size:1.2rem;color:var(--gold-soft)}
+  p{margin:0}
+  .muted{color:var(--muted);font-size:.9rem}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:20px}
+  .tag{display:inline-block;border:1px solid var(--gold);color:var(--gold-soft);border-radius:99px;padding:2px 10px;font-size:.78rem;margin:8px 0 14px}
+  .models{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  button{font:inherit;font-size:.92rem;cursor:pointer;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+  button:hover{border-color:var(--gold)}
+  button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#17130a;font-weight:600}
+  :focus-visible{outline:2px solid var(--gold-soft);outline-offset:2px}
+  .row{margin-top:14px}
+  .row-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:5px}
+  .val{font-weight:700;font-variant-numeric:tabular-nums}
+  .track{height:14px;border-left:1px solid var(--muted);background:#24211b;border-radius:0 4px 4px 0}
+  .bar{height:100%;width:0;background:var(--gold);border-radius:0 4px 4px 0;transition:width .35s ease}
+  details{margin-top:18px}
+  summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+  .scroll{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;margin-top:10px;font-size:.9rem;font-variant-numeric:tabular-nums}
+  th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0 18px}
+  label{display:block;font-size:.85rem;color:var(--muted)}
+  select{display:block;width:100%;margin-top:4px;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px}
+  #verdict{border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:8px;padding:14px 16px}
+  #verdict strong{display:block;font-size:1.12rem;color:var(--gold-soft)}
+  #verdict[data-state="outside"]{border-left-color:var(--muted)}
+  #verdict[data-state="outside"] strong{color:var(--text)}
+  ul{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:.9rem}
+  footer{margin-top:20px}
+  @media (prefers-reduced-motion:reduce){.bar{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1><span>Muse Glimmer 1.5</span> as a local model</h1>
+  <p class="muted">Compare published benchmark scores, then check published memory anchors.</p>
+
+  <section aria-labelledby="bench-title">
+    <h2 id="bench-title">1. Benchmark jump</h2>
+    <span class="tag">Published benchmark data from Meta model card</span>
+    <div class="models" role="group" aria-label="Model">
+      <button type="button" data-model="glimmer-1.0" aria-pressed="false">Muse Glimmer 1.0</button>
+      <button type="button" data-model="glimmer-1.5" aria-pressed="true">Muse Glimmer 1.5</button>
+      <button type="button" data-model="qwen4-35b-a3b" aria-pressed="false">Qwen4-35B-A3B</button>
+    </div>
+    <div id="bars"></div>
+    <p class="muted row">Bars share a 0–100 scale.</p>
+    <details>
+      <summary>Show all scores as a table</summary>
+      <div class="scroll"><table id="scores"></table></div>
+    </details>
+  </section>
+
+  <section aria-labelledby="fit-title">
+    <h2 id="fit-title">2. Memory fit</h2>
+    <span class="tag">Hardware memory is a demo input, not a detected value</span>
+    <p class="muted">Verdicts come only from published anchors. Nothing is calculated or estimated.</p>
+    <div class="controls">
+      <label for="quant">Quantization
+        <select id="quant">
+          <option value="int4">INT4</option>
+          <option value="nvfp4">NVFP4</option>
+        </select>
+      </label>
+      <label for="memory">Hardware memory (demo input)
+        <select id="memory">
+          <option value="24">24 GB</option>
+          <option value="32" selected>32 GB</option>
+          <option value="48">48 GB</option>
+        </select>
+      </label>
+      <label for="context">Context length
+        <select id="context">
+          <option value="512k">512K</option>
+          <option value="1m" selected>1M</option>
+        </select>
+      </label>
+    </div>
+    <div id="verdict" role="status" aria-live="polite"></div>
+    <ul>
+      <li>Weights + 1M-token KV cache: INT4 about 22.1 GiB, NVFP4 about 21.8 GiB.</li>
+      <li>24 GB fits 512K, or the full million with the vision encoder offloaded.</li>
+      <li>32 GB holds a million tokens.</li>
+    </ul>
+  </section>
+
+  <footer class="muted">This is a demo. It does not run the model or inspect your hardware. Real memory use depends on your runtime and whatever else is using the memory.</footer>
+</main>
+
+<script>
+const metrics = ["DeepSWE v1.1", "AutomationBench", "Terminal-Bench 4.1"];
+const models = {
+  "glimmer-1.0":   {name: "Muse Glimmer 1.0", scores: [4.4, 6.8, 0.5]},
+  "glimmer-1.5":   {name: "Muse Glimmer 1.5", scores: [74.1, 65.0, 34.9]},
+  "qwen4-35b-a3b": {name: "Qwen4-35B-A3B",    scores: [63.0, 57.9, 21.2]}
+};
+const $ = id => document.getElementById(id);
+const buttons = document.querySelectorAll("button[data-model]");
+
+$("bars").innerHTML = metrics.map(m =>
+  `<div class="row"><div class="row-head"><span>${m}</span><span class="val"></span></div>
+   <div class="track" aria-hidden="true"><div class="bar"></div></div></div>`).join("");
+
+$("scores").innerHTML =
+  `<thead><tr><th>Model</th>${metrics.map(m => `<th>${m}</th>`).join("")}</tr></thead><tbody>` +
+  Object.values(models).map(m =>
+    `<tr><td>${m.name}</td>${m.scores.map(s => `<td>${s.toFixed(1)}</td>`).join("")}</tr>`).join("") +
+  "</tbody>";
+
+function showModel(key) {
+  const model = models[key];
+  buttons.forEach(b => b.setAttribute("aria-pressed", b.dataset.model === key));
+  $("bars").querySelectorAll(".row").forEach((row, i) => {
+    const score = model.scores[i];
+    row.querySelector(".val").textContent = score.toFixed(1);
+    row.querySelector(".bar").style.width = score + "%";
+    row.title = `${model.name}, ${metrics[i]}: ${score.toFixed(1)}`;
+  });
+}
+
+function showVerdict() {
+  const quant = $("quant").value, memory = $("memory").value, context = $("context").value;
+  const q = quant === "int4" ? "INT4" : "NVFP4";
+  const size = quant === "int4" ? "22.1" : "21.8";
+  const ctx = context === "1m" ? "1M" : "512K";
+  let state = "fits", title, detail;
+
+  if (memory === "24") {
+    if (context === "512k") {
+      title = "Fits: 512K on 24 GB";
+      detail = "Matches the published 24 GB anchor for 512K context.";
+    } else {
+      state = "conditional";
+      title = "Fits with a condition: offload the vision encoder";
+      detail = "The published 24 GB anchor covers the full million tokens with the vision encoder offloaded.";
+    }
+  } else if (memory === "32") {
+    title = `Fits: ${ctx} on 32 GB`;
+    detail = context === "1m"
+      ? "Matches the published anchor: 32 GB holds a million tokens."
+      : "Within the published anchor: 32 GB holds a million tokens, which is more than 512K.";
+  } else {
+    state = "outside";
+    title = "48 GB exceeds the published 32 GB anchor";
+    detail = `There is no published 48 GB figure. The largest anchor says 32 GB holds a million tokens${context === "512k" ? ", which is more than 512K" : ""}.`;
+  }
+
+  const sizeNote = `${q} weights + 1M KV cache: about ${size} GiB` +
+    (context === "512k" ? " (that figure is for 1M; none is given here for 512K)." : ".");
+  $("verdict").dataset.state = state;
+  $("verdict").innerHTML = `<strong>${title}</strong><p>${detail}</p><p class="muted">${sizeNote}</p>`;
+}
+
+buttons.forEach(b => b.addEventListener("click", () => showModel(b.dataset.model)));
+["quant", "memory", "context"].forEach(id => $(id).addEventListener("change", showVerdict));
+showModel("glimmer-1.5");
+showVerdict();
+</script>
+</body>
+</html>
